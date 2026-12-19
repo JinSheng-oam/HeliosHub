@@ -67,6 +67,20 @@
 
 ---
 
+## 🖼 界面预览
+
+> 以下为 HeliosHub 实机前端界面截图（使用内置示例数据渲染）。
+
+| 游戏库（Library） | 预设规则与显示微调（Presets） |
+| :---: | :---: |
+| ![游戏库](./assets/screenshots/library.png) | ![预设规则](./assets/screenshots/presets.png) |
+
+| 设置 — 显示与 HDR | 设置 — 通用（磨砂玻璃与主题） |
+| :---: | :---: |
+| ![显示与 HDR](./assets/screenshots/settings-display.png) | ![通用设置](./assets/screenshots/settings-general.png) |
+
+---
+
 ## 🚀 快速开始
 
 ### 环境要求
