@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FolderOpen, Pencil, Play, Plus, Sparkles, Star, Trash2 } from 'lucide-react';
+import { ArrowUpRight, FolderOpen, Pencil, Play, Plus, Sparkles, Star, Trash2 } from 'lucide-react';
 import type { AddGameRequest, DisplayInfo, Game, Preset, UpdateGameRequest } from '../types';
 import { formatPowerPlan, formatRelativeTime } from '../api';
 import { CoverArt, Modal, Select, Toggle } from '../components/ui';
@@ -17,6 +17,7 @@ interface Props {
   onBrowseImage: () => Promise<string>;
   onUpdateGame: (patch: UpdateGameRequest) => Promise<void>;
   onDeleteGame: (id: string) => Promise<void>;
+  onCreateShortcut: (id: string) => Promise<void>;
 }
 
 export function LibraryPage({
@@ -30,6 +31,7 @@ export function LibraryPage({
   onBrowseImage,
   onUpdateGame,
   onDeleteGame,
+  onCreateShortcut,
 }: Props) {
   const [filter, setFilter] = useState<FilterTab>('all');
   const [selectedId, setSelectedId] = useState<string>('');
@@ -412,6 +414,17 @@ export function LibraryPage({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          void onCreateShortcut(game.id);
+                        }}
+                        className="cursor-pointer rounded-lg bg-slate-900/80 p-1.5 text-white backdrop-blur-sm hover:bg-amber-500"
+                        title="创建桌面快捷方式（通过 HeliosHub 启动）"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           onUpdateGame({ id: game.id, isFavorite: !game.isFavorite });
                         }}
                         className="cursor-pointer rounded-lg bg-slate-900/80 p-1.5 text-white backdrop-blur-sm hover:bg-slate-900"
@@ -692,19 +705,32 @@ export function LibraryPage({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2">
-            <button
-              type="button"
-              onClick={async () => {
-                if (!editing) return;
-                await onDeleteGame(editing.id);
-                setEditing(null);
-              }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              移除游戏
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!editing) return;
+                  await onDeleteGame(editing.id);
+                  setEditing(null);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                移除
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!editing) return;
+                  void onCreateShortcut(editing.id);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:border-amber-300 hover:text-amber-700"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                创建桌面快捷方式
+              </button>
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"

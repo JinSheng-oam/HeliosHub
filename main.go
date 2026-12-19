@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	appservice "github.com/JinSheng-oam/HeliosHub/internal/app"
+	"github.com/JinSheng-oam/HeliosHub/internal/desktop"
 	"github.com/JinSheng-oam/HeliosHub/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -37,8 +38,25 @@ func acquireSingleInstance() bool {
 	return lastErr != syscall.Errno(183)
 }
 
+func parseLaunchGameFlag(args []string) string {
+	for i := 1; i < len(args); i++ {
+		a := strings.TrimSpace(args[i])
+		if a == "--launch-game" && i+1 < len(args) {
+			return strings.TrimSpace(args[i+1])
+		}
+		if strings.HasPrefix(a, "--launch-game=") {
+			return strings.TrimSpace(strings.TrimPrefix(a, "--launch-game="))
+		}
+	}
+	return ""
+}
+
 func main() {
+	launchGameID := parseLaunchGameFlag(os.Args)
 	if !acquireSingleInstance() {
+		if launchGameID != "" {
+			_ = desktop.WriteLaunchTrigger(launchGameID)
+		}
 		return
 	}
 	dbPath, err := store.DefaultDBPath()
@@ -51,6 +69,9 @@ func main() {
 	}
 
 	svc := appservice.NewHeliosService(st)
+	if launchGameID != "" {
+		svc.SetPendingLaunchGame(launchGameID)
+	}
 
 	app := application.New(application.Options{
 		Name:        "HeliosHub",

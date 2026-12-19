@@ -24,22 +24,25 @@ import (
 
 // HeliosService is the main Wails v3 service exposed to the frontend UI.
 type HeliosService struct {
-	app           *application.App
-	window        *application.WebviewWindow
-	hdrMenuItem   *application.MenuItem
-	store         *store.Store
-	display       display.Manager
-	power         power.Manager
-	watcher       *watcher.Watcher
-	hotkey        *desktop.HotkeyManager
+	app               *application.App
+	window            *application.WebviewWindow
+	hdrMenuItem       *application.MenuItem
+	store             *store.Store
+	display           display.Manager
+	power             power.Manager
+	watcher           *watcher.Watcher
+	hotkey            *desktop.HotkeyManager
+	pendingLaunchGame string
+	triggerStopCh     chan struct{}
 }
 
 // NewHeliosService creates a HeliosService with real Windows integrations.
 func NewHeliosService(s *store.Store) *HeliosService {
 	svc := &HeliosService{
-		store:   s,
-		display: display.NewManager(),
-		power:   power.NewManager(),
+		store:         s,
+		display:       display.NewManager(),
+		power:         power.NewManager(),
+		triggerStopCh: make(chan struct{}),
 	}
 	svc.watcher = watcher.New(s, svc.display, svc.power, func(gameID string, running bool, message string) {
 		svc.emit("game:state_changed", map[string]any{
@@ -63,6 +66,11 @@ func (s *HeliosService) SetApp(app *application.App) {
 // SetWindow attaches the main webview window so runtime DWM backdrop changes take effect immediately.
 func (s *HeliosService) SetWindow(w *application.WebviewWindow) {
 	s.window = w
+}
+
+// SetPendingLaunchGame queues a game ID passed via --launch-game to launch right after startup.
+func (s *HeliosService) SetPendingLaunchGame(gameID string) {
+	s.pendingLaunchGame = strings.TrimSpace(gameID)
 }
 
 // SetTrayHDRItem attaches the tray HDR menu item so its label reflects live HDR state.
@@ -119,6 +127,19 @@ func (s *HeliosService) ServiceStartup(ctx context.Context, options application.
 			}
 		}
 	}()
+	// Listen for --launch-game triggers sent from desktop shortcuts while already running.
+	go s.watchLaunchTriggers()
+
+	// If launched directly from a desktop shortcut, start the target game after initialization.
+	if s.pendingLaunchGame != "" {
+		gid := s.pendingLaunchGame
+		s.pendingLaunchGame = ""
+		go func() {
+			time.Sleep(400 * time.Millisecond)
+			_ = s.LaunchGame(gid)
+		}()
+	}
+
 	// Silent startup update check when enabled
 	go func() {
 		time.Sleep(3 * time.Second)
@@ -134,9 +155,41 @@ func (s *HeliosService) ServiceStartup(ctx context.Context, options application.
 
 // ServiceShutdown runs on graceful exit.
 func (s *HeliosService) ServiceShutdown() error {
+	select {
+	case <-s.triggerStopCh:
+	default:
+		close(s.triggerStopCh)
+	}
 	s.hotkey.Stop()
 	s.watcher.Stop()
 	return s.store.Close()
+}
+
+func (s *HeliosService) watchLaunchTriggers() {
+	triggerPath, err := desktop.LaunchTriggerPath()
+	if err != nil {
+		return
+	}
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.triggerStopCh:
+			return
+		case <-ticker.C:
+			raw, err := os.ReadFile(triggerPath)
+			if err != nil {
+				continue
+			}
+			_ = os.Remove(triggerPath)
+			gid := strings.TrimSpace(string(raw))
+			if gid != "" {
+				go func() {
+					_ = s.LaunchGame(gid)
+				}()
+			}
+		}
+	}
 }
 
 func (s *HeliosService) emit(name string, data any) {
@@ -444,6 +497,14 @@ func (s *HeliosService) DeleteGame(id string) error {
 
 func (s *HeliosService) LaunchGame(id string) error {
 	return s.watcher.LaunchGame(id)
+}
+
+func (s *HeliosService) CreateGameShortcut(id string) (string, error) {
+	g, err := s.store.GetGame(id)
+	if err != nil {
+		return "", err
+	}
+	return desktop.CreateGameShortcut(g.ID, g.Title, g.Executable)
 }
 
 func (s *HeliosService) RestoreSystemState() error {

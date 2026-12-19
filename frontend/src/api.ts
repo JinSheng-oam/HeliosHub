@@ -52,6 +52,7 @@ export const api = {
     ) as unknown as Promise<Game>,
   deleteGame: (id: string) => HeliosService.DeleteGame(id),
   launchGame: (id: string) => HeliosService.LaunchGame(id),
+  createGameShortcut: (id: string) => HeliosService.CreateGameShortcut(id),
   restoreSystemState: () => HeliosService.RestoreSystemState(),
   listPlatforms: () => HeliosService.ListPlatforms() as unknown as Promise<PlatformStatus[]>,
 

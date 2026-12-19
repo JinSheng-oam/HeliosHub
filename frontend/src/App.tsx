@@ -437,6 +437,15 @@ export default function App() {
               onBrowseImage={api.browseImage}
               onUpdateGame={handleUpdateGame}
               onDeleteGame={handleDeleteGame}
+              onCreateShortcut={async (id) => {
+                try {
+                  const lnk = await api.createGameShortcut(id);
+                  const name = lnk ? lnk.split(/[\\/]/).pop() : '';
+                  showToast(name ? `已创建桌面快捷方式：${name}` : '已创建桌面快捷方式');
+                } catch (err) {
+                  showToast(cleanErr(err), 'error');
+                }
+              }}
             />
           )}
           {nav === 'favorites' && (
@@ -469,7 +478,7 @@ export default function App() {
           )}
           {nav === 'settings' && (
             <SettingsPage
-              currentVersion={status.currentVersion || '1.2.2'}
+              currentVersion={status.currentVersion || '1.2.4'}
               displays={displays}
               platforms={platforms}
               settings={settings}
