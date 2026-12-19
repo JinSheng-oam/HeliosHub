@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -47,6 +47,65 @@ const subTabs: Array<{ id: SettingsTab; label: string }> = [
   { id: 'general', label: '通用' },
   { id: 'about', label: '关于' },
 ];
+
+function renderInlineMd(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={i} className="font-semibold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={i}
+          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-amber-800"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+function renderReleaseNotes(md: string): React.ReactNode {
+  const lines = md.split(/\r?\n/);
+  return (
+    <div className="space-y-1.5 text-[11px] leading-relaxed text-slate-600">
+      {lines.map((raw, idx) => {
+        const line = raw.trim();
+        if (!line) return null;
+        if (line.startsWith('### ')) {
+          return (
+            <div key={idx} className="pt-1 text-[11px] font-bold text-slate-800">
+              {renderInlineMd(line.slice(4))}
+            </div>
+          );
+        }
+        if (line.startsWith('## ')) {
+          return (
+            <div key={idx} className="text-xs font-bold text-slate-900">
+              {renderInlineMd(line.slice(3))}
+            </div>
+          );
+        }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+              <div className="min-w-0 flex-1">{renderInlineMd(line.slice(2))}</div>
+            </div>
+          );
+        }
+        return <div key={idx}>{renderInlineMd(line)}</div>;
+      })}
+    </div>
+  );
+}
 
 export function SettingsPage({
   currentVersion,
@@ -726,9 +785,9 @@ export function SettingsPage({
                       {updateInfo.proxyUsed ? ` • 网络通道：${updateInfo.proxyUsed}` : ''}
                     </p>
                     {updateInfo.updateAvailable && updateInfo.releaseNotes && (
-                      <pre className="mt-2 max-h-24 overflow-y-auto whitespace-pre-wrap rounded-lg border border-amber-200/70 bg-white/70 p-2 font-sans text-[11px] text-slate-600">
-                        {updateInfo.releaseNotes}
-                      </pre>
+                      <div className="mt-2.5 max-h-44 overflow-y-auto rounded-xl border border-amber-200/75 bg-white/85 px-3.5 py-2.5 shadow-inner">
+                        {renderReleaseNotes(updateInfo.releaseNotes)}
+                      </div>
                     )}
                   </div>
 

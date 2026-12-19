@@ -675,9 +675,10 @@ func (s *HeliosService) InstallUpdateAndRestart(filePath string) error {
 	}
 	go func() {
 		time.Sleep(150 * time.Millisecond)
-		if s.app != nil {
-			s.app.Quit()
-		}
+		s.hotkey.Stop()
+		s.watcher.Stop()
+		_ = s.store.Close()
+		os.Exit(0)
 	}()
 	return nil
 }
@@ -703,9 +704,10 @@ func (s *HeliosService) ConfirmClose(action string, remember bool) error {
 	}
 	go func() {
 		time.Sleep(80 * time.Millisecond)
-		if s.app != nil {
-			s.app.Quit()
-		}
+		s.hotkey.Stop()
+		s.watcher.Stop()
+		_ = s.store.Close()
+		os.Exit(0)
 	}()
 	return nil
 }

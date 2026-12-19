@@ -536,14 +536,19 @@ func LaunchUpdaterAndExit(downloadedExe string) error {
 		return fmt.Errorf("无法生成安装脚本：%w", err)
 	}
 
-	const createNoWindow = 0x08000000
+	const (
+		createNewProcessGroup = 0x00000200
+		createNoWindow        = 0x08000000
+		detachedProcess       = 0x00000008
+	)
 	cmd := exec.Command("cmd.exe", "/C", batPath, strconv.Itoa(os.Getpid()), downloadedExe, currentExe)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
-		CreationFlags: createNoWindow,
+		CreationFlags: createNoWindow | createNewProcessGroup | detachedProcess,
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("启动更新安装程序失败：%w", err)
 	}
+	_ = cmd.Process.Release()
 	return nil
 }
