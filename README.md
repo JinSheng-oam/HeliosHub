@@ -18,6 +18,10 @@
 
 [核心特性](#-核心特性) · [为什么选 HeliosHub](#-为什么选-helioshub) · [支持平台](#-支持的游戏平台与专项适配) · [界面预览](#-界面预览) · [快速开始](#-快速开始) · [常见问题](#-常见问题-faq) · [本地构建](#-本地开发与构建)
 
+<br />
+
+<img src="./assets/screenshots/library.png" alt="HeliosHub 主界面预览" width="920" />
+
 </div>
 
 ---
@@ -38,6 +42,10 @@
   全盘符动态枚举（`GetLogicalDrives`），免手动配路径；Steam 优先读取本地 `librarycache` 秒加载封面，米哈游系列自动拉取 HoYoPlay 官方最新高清背景图。
 - **原生桌面效率细节**
   单文件便携运行（零 CGO）、单实例防多开互斥锁、系统托盘常驻、关闭最小化到托盘、开机自启、全局 HDR 切换热键（默认 `Win + Alt + H`）、默认简体中文界面。
+- **原生毛玻璃桌面穿透与实时主题**
+  支持 Windows 11 原生 **亚克力（Acrylic）** / **云母（Mica）** 材质开关，实时透出底部桌面壁纸与窗口色彩，内置 4 套高光柔雾渐变主题。
+- **应用内检查更新与自动更新**
+  默认跟随 Windows 系统代理（支持直连与自定义代理），带实时进度条下载、文件头校验以及一键重启自动覆盖安装。
 
 ---
 
@@ -69,15 +77,11 @@
 
 ## 🖼 界面预览
 
-> 以下为 HeliosHub 实机前端界面截图（使用内置示例数据渲染）。
+> 以下为 HeliosHub 实机前端界面截图（使用示例数据渲染）。
 
-| 游戏库（Library） | 预设规则与显示微调（Presets） |
-| :---: | :---: |
-| ![游戏库](./assets/screenshots/library.png) | ![预设规则](./assets/screenshots/presets.png) |
-
-| 设置 — 显示与 HDR | 设置 — 通用（磨砂玻璃与主题） |
-| :---: | :---: |
-| ![显示与 HDR](./assets/screenshots/settings-display.png) | ![通用设置](./assets/screenshots/settings-general.png) |
+| 预设规则与显示微调（Presets） | 设置 — 显示与 HDR | 设置 — 通用（磨砂玻璃与主题） |
+| :---: | :---: | :---: |
+| ![预设规则](./assets/screenshots/presets.png) | ![显示与 HDR](./assets/screenshots/settings-display.png) | ![通用设置](./assets/screenshots/settings-general.png) |
 
 ---
 
