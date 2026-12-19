@@ -67,20 +67,6 @@
 
 ---
 
-## 🖼 界面预览
-
-> 应用当前已完成全中文浅色毛玻璃界面实现。下方为项目核心页面设计稿，实机截图将放置于 `docs/design/screenshots/` 并持续更新。
-
-| 游戏库（Library） | 收藏（Favorites） |
-| :---: | :---: |
-| ![Library](./docs/design/mockups/library.jpeg) | ![Favorites](./docs/design/mockups/favorites.jpeg) |
-
-| 预设与自动化规则（Presets） | 全局设置（Settings） |
-| :---: | :---: |
-| ![Presets](./docs/design/mockups/presets.jpeg) | ![Settings](./docs/design/mockups/settings.jpeg) |
-
----
-
 ## 🚀 快速开始
 
 ### 环境要求
@@ -168,15 +154,8 @@ HeliosHub/
 │   ├── store/                 # SQLite 持久化与默认预设迁移
 │   └── model/                 # 共享领域模型
 ├── frontend/                  # React + TS + Tailwind v4 前端工程
-├── build/                     # 应用图标 (appicon.png / icon.ico) 与 DPI 清单
-└── docs/                      # PRD、界面设计稿、分阶段开发计划
+└── build/                     # 应用图标 (appicon.png / icon.ico) 与 DPI 清单
 ```
-
-## 📚 文档导航
-
-- [文档总览](./docs/README.md)
-- [产品设计文档 (PRD)](./docs/product/prd.md)
-- [全功能分阶段开发计划](./docs/roadmap/dev-plan.md)
 
 ## 🤝 参与贡献
 
