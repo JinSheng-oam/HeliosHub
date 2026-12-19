@@ -81,6 +81,8 @@ export const api = {
     HeliosService.RemoveCustomGameDirectory(dir) as unknown as Promise<AppSettings>,
   checkForUpdates: () => HeliosService.CheckForUpdates() as unknown as Promise<UpdateInfo>,
   getSystemProxy: () => HeliosService.GetSystemProxy() as unknown as Promise<string>,
+  exportConfig: () => HeliosService.ExportConfig(),
+  importConfig: () => HeliosService.ImportConfig(),
   downloadUpdate: (info: UpdateInfo) =>
     HeliosService.DownloadUpdate(
       info as unknown as Parameters<typeof HeliosService.DownloadUpdate>[0],

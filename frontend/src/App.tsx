@@ -469,11 +469,13 @@ export default function App() {
           )}
           {nav === 'settings' && (
             <SettingsPage
-              currentVersion={status.currentVersion || '1.2.1'}
+              currentVersion={status.currentVersion || '1.2.2'}
               displays={displays}
               platforms={platforms}
               settings={settings}
               onSaveSettings={handleSaveSettings}
+              onNotify={(msg, tone) => showToast(msg, tone)}
+              onConfigImported={() => void refreshAll()}
               onSelectTargetDisplay={async (displayId) => {
                 const saved = await api.setTargetDisplay(displayId);
                 setSettings(saved);

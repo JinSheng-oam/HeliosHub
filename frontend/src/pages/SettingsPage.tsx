@@ -10,6 +10,7 @@ import {
   RotateCw,
   Sun,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -28,6 +29,8 @@ interface Props {
   platforms: PlatformStatus[];
   settings: AppSettings;
   onSaveSettings: (next: AppSettings) => Promise<void>;
+  onNotify?: (msg: string, tone?: 'info' | 'error') => void;
+  onConfigImported?: () => void;
   onSelectTargetDisplay: (displayId: string) => Promise<void>;
   onOpenHDRCalibration: () => Promise<void>;
   onIdentifyDisplays: () => Promise<void>;
@@ -51,6 +54,8 @@ export function SettingsPage({
   platforms,
   settings,
   onSaveSettings,
+  onNotify,
+  onConfigImported,
   onSelectTargetDisplay,
   onOpenHDRCalibration,
   onIdentifyDisplays,
@@ -606,6 +611,48 @@ export function SettingsPage({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div>
+                <div className="text-xs font-semibold text-slate-900">配置备份与恢复</div>
+                <div className="text-[11px] text-slate-500">将全部游戏参数、HDR 规则、预设与设置导出为 JSON 文件。</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const path = await api.exportConfig();
+                      if (path) onNotify?.(`配置已导出至 ${path}`);
+                    } catch (err) {
+                      onNotify?.(`导出失败：${String(err)}`, 'error');
+                    }
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-amber-300 hover:text-amber-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出配置
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const msg = await api.importConfig();
+                      if (msg) {
+                        onNotify?.(msg);
+                        onConfigImported?.();
+                      }
+                    } catch (err) {
+                      onNotify?.(`导入失败：${String(err)}`, 'error');
+                    }
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-amber-300 hover:text-amber-700"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  导入配置
+                </button>
               </div>
             </div>
           </div>

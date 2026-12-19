@@ -359,6 +359,18 @@ export function LibraryPage({
                 <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl">
                   <CoverArt title={game.title} src={game.coverUrl} className="h-full w-full" />
 
+                  {/* Per-game HDR override badge */}
+                  {game.autoHdrEnabled === true && (
+                    <span className="pointer-events-none absolute top-2 left-2 z-20 rounded-md bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm backdrop-blur-sm">
+                      强开 HDR
+                    </span>
+                  )}
+                  {game.autoHdrEnabled === false && (
+                    <span className="pointer-events-none absolute top-2 left-2 z-20 rounded-md bg-sky-600/90 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm backdrop-blur-sm">
+                      强关 HDR
+                    </span>
+                  )}
+
                   {/* Badges */}
                   <div className="pointer-events-none absolute top-2 right-2 z-20 flex flex-col items-end gap-1">
                     {game.hdrSupport !== 'SDR' && (
