@@ -41,6 +41,7 @@ tmp/
 # IDE / OS
 .vscode/
 .idea/
+.impeccable/
 .DS_Store
 Thumbs.db
 Desktop.ini
