@@ -125,15 +125,15 @@
 </details>
 
 <details>
-<summary><b>5. 我平时习惯一直开着 HDR，能给某些 SDR 游戏自动关掉吗？</b></summary>
-
-可以。悬停该游戏卡片点击 **编辑（铅笔图标）**，把「启动此游戏时的系统 HDR 行为」设为 **`启动时关闭`**（卡片左上角会显示蓝色 `强关 HDR` 角标）。启动该游戏时 HeliosHub 会自动关闭系统 HDR，退出后自动帮你开回 HDR。
-</details>
-
-<details>
 <summary><b>4. 发给没有 HDR 显示器或旧版 Win10 的朋友能用吗？</b></summary>
 
 可以正常运行不崩溃：SDR 显示器会自动显示为 SDR 状态，旧版 Win10/Win11 自动回退至旧版 DisplayConfig 接口；无网络连接时封面与更新检查会优雅降级为本地海报与离线提示。
+</details>
+
+<details>
+<summary><b>5. 我平时习惯一直开着 HDR，能给某些 SDR 游戏自动关掉吗？</b></summary>
+
+可以。悬停该游戏卡片点击 **编辑（铅笔图标）**，把「启动此游戏时的系统 HDR 行为」设为 **`启动时关闭`**（卡片左上角会显示蓝色 `强关 HDR` 角标）。启动该游戏时 HeliosHub 会自动关闭系统 HDR，退出后自动帮你开回 HDR。
 </details>
 
 ---
