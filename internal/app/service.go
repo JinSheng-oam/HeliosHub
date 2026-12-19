@@ -80,7 +80,9 @@ func (s *HeliosService) ServiceStartup(ctx context.Context, options application.
 
 	if settings, err := s.store.GetSettings(); err == nil {
 		if settings.GlobalHotkeyHDR != "" {
-			_ = s.hotkey.Start(settings.GlobalHotkeyHDR)
+			if hkErr := s.hotkey.Start(settings.GlobalHotkeyHDR); hkErr != nil {
+				s.emit("hotkey:warning", fmt.Sprintf("全局热键 %s 已被占用，请在「设置 → 通用」中更换组合键", settings.GlobalHotkeyHDR))
+			}
 		}
 		s.applyWindowBackdrop(settings.DesktopBackdrop, settings.BackdropStyle)
 	}
@@ -157,6 +159,7 @@ func (s *HeliosService) GetAppStatus() (model.AppStatus, error) {
 		}
 	}
 	return model.AppStatus{
+		CurrentVersion:  desktop.CurrentVersion,
 		Connected:       true,
 		GamesReady:      ready,
 		WindowsHDRState: hdrState,
@@ -374,15 +377,22 @@ func (s *HeliosService) UpdateGame(req model.UpdateGameRequest) (model.Game, err
 	}
 	if req.HDRSupport != "" {
 		g.HDRSupport = req.HDRSupport
+		// Sync real Windows 11 per-app Auto HDR flag in HKCU\...\UserGpuPreferences.
+		_ = display.SetAppAutoHDR(g.Executable, req.HDRSupport == "Auto HDR")
 	}
 	if req.CoverURL != "" {
 		g.CoverURL = strings.TrimSpace(req.CoverURL)
 		g.HeroURL = strings.TrimSpace(req.CoverURL)
 	}
+	if req.ProcessName != "" {
+		g.ProcessName = strings.TrimSpace(req.ProcessName)
+	}
 	if req.IsFavorite != nil {
 		g.IsFavorite = *req.IsFavorite
 	}
-	if req.AutoHDREnabled != nil {
+	if req.ClearAutoHDR {
+		g.AutoHDREnabled = nil
+	} else if req.AutoHDREnabled != nil {
 		g.AutoHDREnabled = req.AutoHDREnabled
 	}
 	if req.TargetRefresh != nil {
@@ -411,6 +421,12 @@ func (s *HeliosService) DeleteGame(id string) error {
 
 func (s *HeliosService) LaunchGame(id string) error {
 	return s.watcher.LaunchGame(id)
+}
+
+func (s *HeliosService) RestoreSystemState() error {
+	err := s.watcher.RestoreActiveBaseline()
+	s.emitStatus()
+	return err
 }
 
 func (s *HeliosService) ListPlatforms() ([]model.PlatformStatus, error) {
@@ -553,8 +569,8 @@ func (s *HeliosService) SaveSettings(settings model.AppSettings) (model.AppSetti
 	if settings.GlobalHotkeyHDR != prev.GlobalHotkeyHDR {
 		if strings.TrimSpace(settings.GlobalHotkeyHDR) == "" {
 			s.hotkey.Stop()
-		} else {
-			_ = s.hotkey.Start(settings.GlobalHotkeyHDR)
+		} else if hkErr := s.hotkey.Start(settings.GlobalHotkeyHDR); hkErr != nil {
+			s.emit("hotkey:warning", fmt.Sprintf("全局热键 %s 已被占用，请更换其他组合键", settings.GlobalHotkeyHDR))
 		}
 	}
 
@@ -636,6 +652,34 @@ func (s *HeliosService) InstallUpdateAndRestart(filePath string) error {
 	}
 	go func() {
 		time.Sleep(150 * time.Millisecond)
+		if s.app != nil {
+			s.app.Quit()
+		}
+	}()
+	return nil
+}
+
+// ConfirmClose handles the user's choice from the first-time close confirmation dialog.
+// action must be "tray" or "exit".
+func (s *HeliosService) ConfirmClose(action string, remember bool) error {
+	if action != "tray" && action != "exit" {
+		return fmt.Errorf("invalid close action: %s", action)
+	}
+	if remember {
+		if settings, err := s.store.GetSettings(); err == nil {
+			settings.CloseAction = action
+			settings.MinimizeToTrayOnClose = (action == "tray")
+			_ = s.store.SaveSettings(settings)
+		}
+	}
+	if action == "tray" {
+		if s.window != nil {
+			s.window.Hide()
+		}
+		return nil
+	}
+	go func() {
+		time.Sleep(80 * time.Millisecond)
 		if s.app != nil {
 			s.app.Quit()
 		}

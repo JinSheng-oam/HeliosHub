@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -86,6 +87,33 @@ func (w *Watcher) RecoverPendingBaseline() error {
 	return w.store.SaveBaseline(nil)
 }
 
+// RestoreActiveBaseline manually rolls back the active (or persisted) baseline immediately.
+func (w *Watcher) RestoreActiveBaseline() error {
+	w.mu.Lock()
+	b := w.baseline
+	activeID := w.activeGameID
+	w.baseline = nil
+	w.activeGameID = ""
+	w.mu.Unlock()
+
+	if b == nil {
+		var err error
+		b, err = w.store.LoadBaseline()
+		if err != nil {
+			return err
+		}
+		if b == nil {
+			return fmt.Errorf("当前没有需要恢复的显示状态快照")
+		}
+	}
+	err := w.restoreBaseline(b)
+	_ = w.store.SaveBaseline(nil)
+	if w.onEvent != nil && activeID != "" {
+		w.onEvent(activeID, false, "已手动恢复系统显示状态")
+	}
+	return err
+}
+
 // LaunchGame snapshots baseline state, applies automation rules, launches the game, and starts exit monitoring.
 func (w *Watcher) LaunchGame(gameID string) error {
 	game, err := w.store.GetGame(gameID)
@@ -131,24 +159,139 @@ func (w *Watcher) LaunchGame(gameID string) error {
 
 func startGameProcess(game model.Game) error {
 	if game.Executable != "" {
+		workDir := game.InstallDir
+		if workDir == "" {
+			workDir = filepath.Dir(game.Executable)
+		}
 		var args []string
 		if strings.TrimSpace(game.LaunchArgs) != "" {
-			args = strings.Fields(game.LaunchArgs)
+			args = splitLaunchArgs(game.LaunchArgs)
 		}
 		cmd := exec.Command(game.Executable, args...)
-		if game.InstallDir != "" {
-			cmd.Dir = game.InstallDir
-		} else {
-			cmd.Dir = filepath.Dir(game.Executable)
+		cmd.Dir = workDir
+		err := cmd.Start()
+		if err == nil {
+			return nil
 		}
-		return cmd.Start()
+		// Games requiring admin rights (e.g. Wuthering Waves, Genshin Impact, anti-cheat titles)
+		// fail CreateProcessW with ERROR_ELEVATION_REQUIRED (740); retry via ShellExecuteW "runas".
+		if errors.Is(err, syscall.Errno(740)) || strings.Contains(strings.ToLower(err.Error()), "requires elevation") {
+			if seErr := shellExecuteRunAs(game.Executable, game.LaunchArgs, workDir); seErr != nil {
+				return friendlyLaunchError(game.Title, seErr)
+			}
+			return nil
+		}
+		return friendlyLaunchError(game.Title, err)
 	}
 	if game.LaunchURI != "" {
 		cmd := exec.Command("cmd", "/c", "start", "", game.LaunchURI)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		return cmd.Start()
+		if err := cmd.Start(); err != nil {
+			return friendlyLaunchError(game.Title, err)
+		}
+		return nil
 	}
-	return fmt.Errorf("game %q has no executable or launch URI configured", game.Title)
+	return fmt.Errorf("「%s」未配置可执行文件或启动链接", game.Title)
+}
+
+func shellExecuteRunAs(exe, args, workDir string) error {
+	verbPtr, err := syscall.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
+	}
+	exePtr, err := syscall.UTF16PtrFromString(exe)
+	if err != nil {
+		return err
+	}
+	var argsPtr *uint16
+	if strings.TrimSpace(args) != "" {
+		argsPtr, _ = syscall.UTF16PtrFromString(args)
+	}
+	var dirPtr *uint16
+	if strings.TrimSpace(workDir) != "" {
+		dirPtr, _ = syscall.UTF16PtrFromString(workDir)
+	}
+	shell32 := syscall.NewLazyDLL("shell32.dll")
+	procShellExecuteW := shell32.NewProc("ShellExecuteW")
+	// SW_SHOWNORMAL = 1; return value > 32 means success.
+	ret, _, callErr := procShellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verbPtr)),
+		uintptr(unsafe.Pointer(exePtr)),
+		uintptr(unsafe.Pointer(argsPtr)),
+		uintptr(unsafe.Pointer(dirPtr)),
+		1,
+	)
+	if ret > 32 {
+		return nil
+	}
+	if callErr != nil && callErr != syscall.Errno(0) {
+		return callErr
+	}
+	switch ret {
+	case 5:
+		return syscall.Errno(5)
+	case 2:
+		return syscall.Errno(2)
+	case 3:
+		return syscall.Errno(3)
+	case 1223:
+		return syscall.Errno(1223)
+	default:
+		return fmt.Errorf("ShellExecuteW 返回错误码 %d", ret)
+	}
+}
+
+func splitLaunchArgs(raw string) []string {
+	var args []string
+	var cur strings.Builder
+	inQuote := false
+	var quoteChar rune
+	for _, r := range raw {
+		switch {
+		case inQuote:
+			if r == quoteChar {
+				inQuote = false
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			inQuote = true
+			quoteChar = r
+		case r == ' ' || r == '\t' || r == '\r' || r == '\n':
+			if cur.Len() > 0 {
+				args = append(args, cur.String())
+				cur.Reset()
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if cur.Len() > 0 {
+		args = append(args, cur.String())
+	}
+	return args
+}
+
+func friendlyLaunchError(title string, err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		switch errno {
+		case 1223:
+			return fmt.Errorf("已取消管理员授权，「%s」未启动", title)
+		case 2, 3:
+			return fmt.Errorf("未找到「%s」的可执行文件，请检查路径或重新扫描游戏库", title)
+		case 5:
+			return fmt.Errorf("没有权限启动「%s」，请尝试以管理员身份运行 HeliosHub", title)
+		case 740:
+			return fmt.Errorf("「%s」需要管理员权限，请在系统 UAC 弹窗中点击「是」", title)
+		}
+	}
+	lower := strings.ToLower(err.Error())
+	if strings.Contains(lower, "elevation") {
+		return fmt.Errorf("「%s」需要管理员权限，请在系统 UAC 弹窗中点击「是」", title)
+	}
+	return fmt.Errorf("无法启动「%s」：%s", title, err.Error())
 }
 
 func (w *Watcher) captureBaseline(settings model.AppSettings, game model.Game) (*model.SystemBaseline, error) {
@@ -160,9 +303,15 @@ func (w *Watcher) captureBaseline(settings model.AppSettings, game model.Game) (
 	if active, err := w.power.GetActivePlan(); err == nil {
 		planGUID = active.GUID
 	}
+	var globalAutoHDRPtr *bool
+	if val, err := display.GetGlobalAutoHDR(); err == nil {
+		v := val
+		globalAutoHDRPtr = &v
+	}
 	return &model.SystemBaseline{
 		DisplayID:     disp.DeviceName,
 		HDREnabled:    disp.HDREnabled,
+		GlobalAutoHDR: globalAutoHDRPtr,
 		RefreshRate:   disp.RefreshRate,
 		Width:         disp.Width,
 		Height:        disp.Height,
@@ -173,7 +322,7 @@ func (w *Watcher) captureBaseline(settings model.AppSettings, game model.Game) (
 	}, nil
 }
 
-func (w *Watcher) resolveEffectiveRule(settings model.AppSettings, game model.Game) (enableHDR *bool, refreshHz int, powerPlan string) {
+func (w *Watcher) resolveEffectiveRule(settings model.AppSettings, game model.Game) (enableHDR *bool, explicit bool, refreshHz int, powerPlan string) {
 	presets, _ := w.store.ListPresets()
 	var matched *model.Preset
 	for i := range presets {
@@ -185,6 +334,7 @@ func (w *Watcher) resolveEffectiveRule(settings model.AppSettings, game model.Ga
 	if matched != nil {
 		v := matched.HDREnabled || matched.AutoHDR
 		enableHDR = &v
+		explicit = true
 		refreshHz = matched.RefreshRate
 		powerPlan = matched.PowerPlan
 	} else if settings.GlobalAutoHDR && (game.HDRSupport == "HDR" || game.HDRSupport == "Auto HDR") {
@@ -192,9 +342,10 @@ func (w *Watcher) resolveEffectiveRule(settings model.AppSettings, game model.Ga
 		enableHDR = &v
 	}
 
-	// Per-game quick overrides take priority over preset.
+	// Per-game quick overrides take priority over preset and global auto-HDR toggle.
 	if game.AutoHDREnabled != nil {
 		enableHDR = game.AutoHDREnabled
+		explicit = true
 	}
 	if game.TargetRefresh > 0 {
 		refreshHz = game.TargetRefresh
@@ -205,13 +356,17 @@ func (w *Watcher) resolveEffectiveRule(settings model.AppSettings, game model.Ga
 	if powerPlan == "" && strings.TrimSpace(settings.AutoSwitchPowerPlan) != "" {
 		powerPlan = settings.AutoSwitchPowerPlan
 	}
-	return enableHDR, refreshHz, powerPlan
+	return enableHDR, explicit, refreshHz, powerPlan
 }
 
 func (w *Watcher) applyAutomation(settings model.AppSettings, game model.Game, displayID string) {
-	enableHDR, refreshHz, powerPlan := w.resolveEffectiveRule(settings, game)
-	if enableHDR != nil && settings.GlobalAutoHDR {
+	enableHDR, explicit, refreshHz, powerPlan := w.resolveEffectiveRule(settings, game)
+	if enableHDR != nil && (explicit || settings.GlobalAutoHDR) {
 		_ = w.display.SetHDR(displayID, *enableHDR)
+		if *enableHDR && game.HDRSupport == "Auto HDR" {
+			_ = display.SetGlobalAutoHDR(true)
+			_ = display.SetAppAutoHDR(game.Executable, true)
+		}
 	}
 	if settings.AutoRefreshRateMatching && refreshHz > 0 {
 		_ = w.display.SetRefreshRate(displayID, refreshHz)
@@ -228,6 +383,11 @@ func (w *Watcher) restoreBaseline(b *model.SystemBaseline) error {
 	var firstErr error
 	if err := w.display.SetHDR(b.DisplayID, b.HDREnabled); err != nil {
 		firstErr = err
+	}
+	if b.GlobalAutoHDR != nil {
+		if err := display.SetGlobalAutoHDR(*b.GlobalAutoHDR); err != nil && firstErr == nil {
+			firstErr = err
+		}
 	}
 	if b.RefreshRate > 0 {
 		if err := w.display.SetRefreshRate(b.DisplayID, b.RefreshRate); err != nil && firstErr == nil {

@@ -242,6 +242,7 @@ func DefaultSettings() model.AppSettings {
 		ExitRestoreDelaySec:      4,
 		StartWithWindows:         false,
 		MinimizeToTrayOnClose:    true,
+		CloseAction:              "ask",
 		ShowDesktopNotifications: false,
 		GlobalHotkeyHDR:          "Win + Alt + H",
 		AppTheme:                 "浅色（毛玻璃）",
@@ -298,6 +299,9 @@ func (s *Store) GetSettings() (model.AppSettings, error) {
 	}
 	if out.ProxyMode != "system" && out.ProxyMode != "direct" && out.ProxyMode != "custom" {
 		out.ProxyMode = "system"
+	}
+	if out.CloseAction != "ask" && out.CloseAction != "tray" && out.CloseAction != "exit" {
+		out.CloseAction = "ask"
 	}
 	note := strings.TrimSpace(out.DisplayTuning.HardwareNote)
 	if note == "" || strings.HasPrefix(note, "Values persist locally") || strings.HasPrefix(note, "Saved locally") {

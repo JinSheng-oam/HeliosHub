@@ -92,17 +92,29 @@ func main() {
 	})
 	svc.SetWindow(mainWindow)
 
+	showMainWindow := func() {
+		if mainWindow.IsMinimised() {
+			mainWindow.Restore()
+		}
+		mainWindow.Show()
+		mainWindow.Focus()
+	}
+
 	// System tray icon & menu
 	tray := app.SystemTray.New()
 	tray.SetTooltip("HeliosHub")
 	tray.SetIcon(appIcon)
+	tray.OnClick(showMainWindow)
+	tray.OnDoubleClick(showMainWindow)
 	menu := app.NewMenu()
 	menu.Add("打开 HeliosHub").OnClick(func(ctx *application.Context) {
-		mainWindow.Show()
-		mainWindow.Focus()
+		showMainWindow()
 	})
 	menu.Add("切换 HDR").OnClick(func(ctx *application.Context) {
 		_, _ = svc.TogglePrimaryHDR()
+	})
+	menu.Add("恢复显示状态").OnClick(func(ctx *application.Context) {
+		_ = svc.RestoreSystemState()
 	})
 	menu.AddSeparator()
 	menu.Add("退出").OnClick(func(ctx *application.Context) {
@@ -112,9 +124,19 @@ func main() {
 
 	mainWindow.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		settings, err := svc.GetSettings()
-		if err == nil && settings.MinimizeToTrayOnClose {
+		if err != nil {
+			return
+		}
+		switch settings.CloseAction {
+		case "tray":
 			mainWindow.Hide()
 			e.Cancel()
+		case "exit":
+			return
+		default: // "ask" (first time or user chose to be asked every time)
+			e.Cancel()
+			showMainWindow()
+			app.Event.Emit("app:confirm_close", nil)
 		}
 	})
 

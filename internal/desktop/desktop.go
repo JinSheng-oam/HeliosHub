@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	CurrentVersion = "1.2.0"
+	CurrentVersion = "1.2.1"
 	RepoOwner      = "JinSheng-oam"
 	RepoName       = "HeliosHub"
 	runRegPath     = `Software\Microsoft\Windows\CurrentVersion\Run`

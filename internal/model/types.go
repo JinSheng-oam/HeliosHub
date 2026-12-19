@@ -133,6 +133,7 @@ type AppSettings struct {
 	ExitRestoreDelaySec       int           `json:"exitRestoreDelaySec"`
 	StartWithWindows          bool          `json:"startWithWindows"`
 	MinimizeToTrayOnClose     bool          `json:"minimizeToTrayOnClose"`
+	CloseAction               string        `json:"closeAction"` // ask | tray | exit
 	ShowDesktopNotifications  bool          `json:"showDesktopNotifications"`
 	GlobalHotkeyHDR           string        `json:"globalHotkeyHdr"`
 	AppTheme                  string        `json:"appTheme"` // Light (Glassmorphic)
@@ -150,6 +151,7 @@ type AppSettings struct {
 type SystemBaseline struct {
 	DisplayID     string    `json:"displayId"`
 	HDREnabled    bool      `json:"hdrEnabled"`
+	GlobalAutoHDR *bool     `json:"globalAutoHdr,omitempty"`
 	RefreshRate   int       `json:"refreshRate"`
 	Width         int       `json:"width"`
 	Height        int       `json:"height"`
@@ -161,6 +163,7 @@ type SystemBaseline struct {
 
 // AppStatus is emitted to update the bottom status bar and top HDR pill.
 type AppStatus struct {
+	CurrentVersion  string `json:"currentVersion,omitempty"`
 	Connected       bool   `json:"connected"`
 	GamesReady      int    `json:"gamesReady"`
 	WindowsHDRState string `json:"windowsHdrState"`
@@ -222,9 +225,11 @@ type UpdateGameRequest struct {
 	LaunchArgs     string `json:"launchArgs,omitempty"`
 	HDRSupport     string `json:"hdrSupport,omitempty"`
 	CoverURL       string `json:"coverUrl,omitempty"`
+	ProcessName    string `json:"processName,omitempty"`
 	IsFavorite     *bool  `json:"isFavorite,omitempty"`
 	PresetID       *string `json:"presetId,omitempty"`
 	AutoHDREnabled *bool  `json:"autoHdrEnabled,omitempty"`
+	ClearAutoHDR   bool   `json:"clearAutoHdr,omitempty"`
 	TargetRefresh  *int   `json:"targetRefresh,omitempty"`
 	TargetPower    *string `json:"targetPower,omitempty"`
 }
