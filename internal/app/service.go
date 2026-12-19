@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -23,13 +24,14 @@ import (
 
 // HeliosService is the main Wails v3 service exposed to the frontend UI.
 type HeliosService struct {
-	app     *application.App
-	window  *application.WebviewWindow
-	store   *store.Store
-	display display.Manager
-	power   power.Manager
-	watcher *watcher.Watcher
-	hotkey  *desktop.HotkeyManager
+	app           *application.App
+	window        *application.WebviewWindow
+	hdrMenuItem   *application.MenuItem
+	store         *store.Store
+	display       display.Manager
+	power         power.Manager
+	watcher       *watcher.Watcher
+	hotkey        *desktop.HotkeyManager
 }
 
 // NewHeliosService creates a HeliosService with real Windows integrations.
@@ -61,6 +63,26 @@ func (s *HeliosService) SetApp(app *application.App) {
 // SetWindow attaches the main webview window so runtime DWM backdrop changes take effect immediately.
 func (s *HeliosService) SetWindow(w *application.WebviewWindow) {
 	s.window = w
+}
+
+// SetTrayHDRItem attaches the tray HDR menu item so its label reflects live HDR state.
+func (s *HeliosService) SetTrayHDRItem(item *application.MenuItem) {
+	s.hdrMenuItem = item
+	s.refreshTrayHDRLabel()
+}
+
+func (s *HeliosService) refreshTrayHDRLabel() {
+	if s.hdrMenuItem == nil {
+		return
+	}
+	settings, _ := s.store.GetSettings()
+	if disp, err := s.display.GetDisplay(settings.TargetDisplayID); err == nil {
+		if disp.HDREnabled {
+			s.hdrMenuItem.SetLabel("切换 HDR（当前：开）")
+		} else {
+			s.hdrMenuItem.SetLabel("切换 HDR（当前：关）")
+		}
+	}
 }
 
 func (s *HeliosService) applyWindowBackdrop(enabled bool, style string) {
@@ -124,6 +146,7 @@ func (s *HeliosService) emit(name string, data any) {
 }
 
 func (s *HeliosService) emitStatus() {
+	s.refreshTrayHDRLabel()
 	if st, err := s.GetAppStatus(); err == nil {
 		s.emit("status:changed", st)
 	}
@@ -692,6 +715,86 @@ func (s *HeliosService) OpenURL(url string) error {
 		return s.app.Browser.OpenURL(url)
 	}
 	return nil
+}
+
+type configBackup struct {
+	Version    string        `json:"version"`
+	ExportedAt string        `json:"exportedAt"`
+	Settings   model.AppSettings `json:"settings"`
+	Presets    []model.Preset    `json:"presets"`
+	Games      []model.Game      `json:"games"`
+}
+
+// ExportConfig saves user settings, presets, and game overrides/metadata to a JSON backup file.
+func (s *HeliosService) ExportConfig() (string, error) {
+	if s.app == nil {
+		return "", fmt.Errorf("应用尚未初始化")
+	}
+	dest, err := s.app.Dialog.SaveFile().
+		SetMessage("导出 HeliosHub 配置备份").
+		SetFilename("HeliosHub-backup.json").
+		AddFilter("JSON 备份 (*.json)", "*.json").
+		PromptForSingleSelection()
+	if err != nil || strings.TrimSpace(dest) == "" {
+		return "", err
+	}
+
+	settings, _ := s.store.GetSettings()
+	presets, _ := s.store.ListPresets()
+	games, _ := s.store.ListGames()
+	payload := configBackup{
+		Version:    desktop.CurrentVersion,
+		ExportedAt: time.Now().Format(time.RFC3339),
+		Settings:   settings,
+		Presets:    presets,
+		Games:      games,
+	}
+	b, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("序列化配置失败：%w", err)
+	}
+	if err := os.WriteFile(dest, b, 0o644); err != nil {
+		return "", fmt.Errorf("写入备份文件失败：%w", err)
+	}
+	return dest, nil
+}
+
+// ImportConfig loads a JSON backup file and restores settings, presets, and games.
+func (s *HeliosService) ImportConfig() (string, error) {
+	if s.app == nil {
+		return "", fmt.Errorf("应用尚未初始化")
+	}
+	src, err := s.app.Dialog.OpenFile().
+		SetTitle("导入 HeliosHub 配置备份").
+		AddFilter("JSON 备份 (*.json)", "*.json").
+		PromptForSingleSelection()
+	if err != nil || strings.TrimSpace(src) == "" {
+		return "", err
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return "", fmt.Errorf("读取备份文件失败：%w", err)
+	}
+	var payload configBackup
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return "", fmt.Errorf("备份文件格式无效：%w", err)
+	}
+	if payload.Settings.AppTheme != "" || payload.Settings.CloseAction != "" {
+		_ = s.store.SaveSettings(payload.Settings)
+		s.applyWindowBackdrop(payload.Settings.DesktopBackdrop, payload.Settings.BackdropStyle)
+	}
+	for _, p := range payload.Presets {
+		if strings.TrimSpace(p.Name) != "" {
+			_ = s.store.UpsertPreset(p)
+		}
+	}
+	for _, g := range payload.Games {
+		if strings.TrimSpace(g.ID) != "" && strings.TrimSpace(g.Title) != "" {
+			_ = s.store.UpsertGame(g)
+		}
+	}
+	s.emitStatus()
+	return fmt.Sprintf("已恢复 %d 个预设与 %d 款游戏配置", len(payload.Presets), len(payload.Games)), nil
 }
 
 func fileExists(p string) bool {

@@ -110,9 +110,11 @@ func main() {
 	menu.Add("打开 HeliosHub").OnClick(func(ctx *application.Context) {
 		showMainWindow()
 	})
-	menu.Add("切换 HDR").OnClick(func(ctx *application.Context) {
+	hdrItem := menu.Add("切换 HDR")
+	hdrItem.OnClick(func(ctx *application.Context) {
 		_, _ = svc.TogglePrimaryHDR()
 	})
+	svc.SetTrayHDRItem(hdrItem)
 	menu.Add("恢复显示状态").OnClick(func(ctx *application.Context) {
 		_ = svc.RestoreSystemState()
 	})
