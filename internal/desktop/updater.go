@@ -490,8 +490,9 @@ func validatePEExecutable(path string) error {
 	return nil
 }
 
-// LaunchUpdaterAndExit spawns a hidden pure-ASCII batch helper that waits for this process
-// to exit, replaces the running executable, relaunches HeliosHub, and cleans up temp files.
+// LaunchUpdaterAndExit spawns a hidden PowerShell helper that waits for this process
+// to exit (bounded timeout, zero black window), replaces the running executable,
+// relaunches HeliosHub, and cleans up temp files.
 func LaunchUpdaterAndExit(downloadedExe string) error {
 	if err := validatePEExecutable(downloadedExe); err != nil {
 		return err
@@ -503,48 +504,68 @@ func LaunchUpdaterAndExit(downloadedExe string) error {
 	currentExe, _ = filepath.Abs(currentExe)
 	downloadedExe, _ = filepath.Abs(downloadedExe)
 
-	batPath := filepath.Join(os.TempDir(), "HeliosHub-update", "apply-update.bat")
-	if err := os.MkdirAll(filepath.Dir(batPath), 0o755); err != nil {
+	updateDir := filepath.Join(os.TempDir(), "HeliosHub-update")
+	if err := os.MkdirAll(updateDir, 0o755); err != nil {
 		return err
 	}
+	psPath := filepath.Join(updateDir, "apply-update.ps1")
 
-	// Pure ASCII + CRLF so it works identically on every Windows code page.
-	script := strings.Join([]string{
-		"@echo off",
-		"setlocal",
-		"set \"PID=%~1\"",
-		"set \"SRC=%~2\"",
-		"set \"DST=%~3\"",
-		":waitloop",
-		"tasklist /FI \"PID eq %PID%\" 2>NUL | find /I \"%PID%\" >NUL",
-		"if not errorlevel 1 (",
-		"    ping -n 2 127.0.0.1 >NUL",
-		"    goto waitloop",
-		")",
-		"copy /Y \"%SRC%\" \"%DST%\" >NUL",
-		"if errorlevel 1 (",
-		"    ping -n 2 127.0.0.1 >NUL",
-		"    copy /Y \"%SRC%\" \"%DST%\" >NUL",
-		")",
-		"if exist \"%DST%\" start \"\" \"%DST%\"",
-		"del \"%SRC%\" >NUL 2>&1",
-		"del \"%~f0\" >NUL 2>&1",
+	// UTF-8 with BOM + CRLF, pure ASCII logic so it works on both PS 5.1 and PS 7.
+	lines := []string{
+		"$ErrorActionPreference = 'SilentlyContinue'",
+		"$pidToWait = [int]$args[0]",
+		"$src = $args[1]",
+		"$dst = $args[2]",
+		"for ($i = 0; $i -lt 40; $i++) {",
+		"    if (-not (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }",
+		"    Start-Sleep -Milliseconds 250",
+		"}",
+		"$copied = $false",
+		"for ($i = 0; $i -lt 12; $i++) {",
+		"    try {",
+		"        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop",
+		"        $copied = $true",
+		"        break",
+		"    } catch {",
+		"        Start-Sleep -Milliseconds 400",
+		"    }",
+		"}",
+		"if ($copied -and (Test-Path -LiteralPath $dst)) {",
+		"    Start-Process -FilePath $dst -WorkingDirectory (Split-Path -Parent $dst)",
+		"}",
+		"Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue",
+		"Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue",
 		"",
-	}, "\r\n")
-
-	if err := os.WriteFile(batPath, []byte(script), 0o644); err != nil {
+	}
+	scriptBytes := append([]byte{0xEF, 0xBB, 0xBF}, []byte(strings.Join(lines, "\r\n"))...)
+	if err := os.WriteFile(psPath, scriptBytes, 0o644); err != nil {
 		return fmt.Errorf("无法生成安装脚本：%w", err)
 	}
 
+	psExe := "pwsh"
+	if _, err := exec.LookPath("pwsh"); err != nil {
+		psExe = "powershell"
+	}
+	// IMPORTANT: Use CREATE_NO_WINDOW ONLY (do NOT combine with DETACHED_PROCESS,
+	// which causes Windows Terminal to pop up a visible black console window).
 	const (
 		createNewProcessGroup = 0x00000200
 		createNoWindow        = 0x08000000
-		detachedProcess       = 0x00000008
 	)
-	cmd := exec.Command("cmd.exe", "/C", batPath, strconv.Itoa(os.Getpid()), downloadedExe, currentExe)
+	cmd := exec.Command(
+		psExe,
+		"-NoProfile",
+		"-NonInteractive",
+		"-WindowStyle", "Hidden",
+		"-ExecutionPolicy", "Bypass",
+		"-File", psPath,
+		strconv.Itoa(os.Getpid()),
+		downloadedExe,
+		currentExe,
+	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
-		CreationFlags: createNoWindow | createNewProcessGroup | detachedProcess,
+		CreationFlags: createNoWindow | createNewProcessGroup,
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("启动更新安装程序失败：%w", err)

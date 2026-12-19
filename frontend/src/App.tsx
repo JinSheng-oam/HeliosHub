@@ -478,7 +478,7 @@ export default function App() {
           )}
           {nav === 'settings' && (
             <SettingsPage
-              currentVersion={status.currentVersion || '1.2.4'}
+              currentVersion={status.currentVersion || '1.2.5'}
               displays={displays}
               platforms={platforms}
               settings={settings}
