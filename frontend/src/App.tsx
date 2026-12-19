@@ -24,7 +24,7 @@ import type {
   UpdateGameRequest,
 } from './types';
 import { api, isWailsRuntime } from './api';
-import { BrandLogo } from './components/ui';
+import { BrandLogo, Modal } from './components/ui';
 import { LibraryPage } from './pages/LibraryPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { PresetsPage } from './pages/PresetsPage';
@@ -40,6 +40,7 @@ const defaultSettings: AppSettings = {
   exitRestoreDelaySec: 4,
   startWithWindows: false,
   minimizeToTrayOnClose: true,
+  closeAction: 'ask',
   showDesktopNotifications: false,
   globalHotkeyHdr: 'Win + Alt + H',
   appTheme: '浅色（毛玻璃）',
@@ -76,8 +77,10 @@ export default function App() {
     windowsHdrState: '正在检测 Windows HDR 状态...',
     scanning: false,
   });
-  const [toast, setToast] = useState<string>('');
+  const [toast, setToast] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
   const [availableUpdate, setAvailableUpdate] = useState<boolean>(false);
+  const [showCloseModal, setShowCloseModal] = useState<boolean>(false);
+  const [rememberCloseChoice, setRememberCloseChoice] = useState<boolean>(true);
 
   // Apply live glassmorphic theme & desktop backdrop attributes immediately
   useEffect(() => {
@@ -100,9 +103,17 @@ export default function App() {
     );
   }, [settings.appTheme, settings.desktopBackdrop, settings.backdropStyle]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
+  const cleanErr = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : String(err ?? '');
+    return raw.replace(/^(RuntimeError|Error):\s*/i, '').trim();
+  };
+
+  const showToast = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
+    setToast({ text, tone });
+    window.setTimeout(
+      () => setToast((cur) => (cur?.text === text ? null : cur)),
+      tone === 'error' ? 5200 : 3200,
+    );
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -132,7 +143,7 @@ export default function App() {
       setPlatforms(plats ?? []);
       setSettings(cfg ?? defaultSettings);
     } catch (err) {
-      showToast(`同步失败：${String(err)}`);
+      showToast(`同步失败：${cleanErr(err)}`, 'error');
     }
   }, [showToast]);
 
@@ -164,6 +175,13 @@ export default function App() {
           showToast(`发现新版本 ${info.latestVersion}，可在「设置 → 关于」中一键更新`);
         }
       }),
+      api.onEvent('app:confirm_close', () => {
+        setRememberCloseChoice(true);
+        setShowCloseModal(true);
+      }),
+      api.onEvent('hotkey:warning', (data) => {
+        if (typeof data === 'string' && data) showToast(data, 'error');
+      }),
     ];
     return () => unsubs.forEach((fn) => fn());
   }, [refreshAll, showToast]);
@@ -177,7 +195,7 @@ export default function App() {
       showToast(`已${updated.hdrEnabled ? '开启' : '关闭'} ${updated.friendlyName} 的 HDR`);
       await refreshAll();
     } catch (err) {
-      showToast(String(err));
+      showToast(cleanErr(err), 'error');
     }
   };
 
@@ -188,7 +206,7 @@ export default function App() {
       showToast(res.message);
       await refreshAll();
     } catch (err) {
-      showToast(`扫描失败：${String(err)}`);
+      showToast(`扫描失败：${cleanErr(err)}`, 'error');
       setStatus((prev) => ({ ...prev, scanning: false }));
     }
   };
@@ -197,7 +215,7 @@ export default function App() {
     try {
       await api.launchGame(gameId);
     } catch (err) {
-      showToast(`启动失败：${String(err)}`);
+      showToast(cleanErr(err), 'error');
     }
   };
 
@@ -451,6 +469,7 @@ export default function App() {
           )}
           {nav === 'settings' && (
             <SettingsPage
+              currentVersion={status.currentVersion || '1.2.1'}
               displays={displays}
               platforms={platforms}
               settings={settings}
@@ -459,6 +478,7 @@ export default function App() {
                 const saved = await api.setTargetDisplay(displayId);
                 setSettings(saved);
                 await refreshAll();
+                showToast('已切换目标显示器，建议前往「预设规则」点击「适配当前显示器」');
               }}
               onOpenHDRCalibration={api.openHDRCalibration}
               onIdentifyDisplays={api.identifyDisplays}
@@ -472,13 +492,109 @@ export default function App() {
 
         {/* Bottom Status Bar */}
         <footer className="glass-footer flex h-8 shrink-0 items-center justify-between px-6 text-[11px] text-slate-500">
-          <div>
+          <div className="truncate whitespace-nowrap">
             {status.connected ? '已连接' : '预览模式'} • {status.gamesReady} 款游戏就绪 • {status.windowsHdrState}
             {status.activeGameTitle ? ` • 正在运行：${status.activeGameTitle}` : ''}
           </div>
-          {toast && <div className="font-medium text-amber-700">{toast}</div>}
+          {status.activeGameTitle && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await api.restoreSystemState();
+                  showToast('已手动恢复系统显示状态');
+                  await refreshAll();
+                } catch (err) {
+                  showToast(cleanErr(err), 'error');
+                }
+              }}
+              className="shrink-0 cursor-pointer rounded-md border border-amber-300/80 bg-amber-50/90 px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              恢复显示状态
+            </button>
+          )}
         </footer>
       </div>
+
+      {/* Floating Glassmorphic Toast */}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed right-5 bottom-11 z-50 flex max-w-md items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs shadow-lg backdrop-blur-xl transition ${
+            toast.tone === 'error'
+              ? 'border-rose-300/85 bg-rose-50/92 text-rose-800'
+              : 'border-amber-300/80 bg-white/90 text-slate-800'
+          }`}
+        >
+          <span
+            className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+              toast.tone === 'error' ? 'bg-rose-500' : 'bg-amber-500'
+            }`}
+          />
+          <span className="leading-relaxed break-words">{toast.text}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="ml-1 shrink-0 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-black/5 hover:text-slate-700"
+            aria-label="关闭提示"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* First-time Close Confirmation Modal */}
+      <Modal
+        open={showCloseModal}
+        title="关闭 HeliosHub"
+        onClose={() => setShowCloseModal(false)}
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-slate-600">
+            请选择点击关闭按钮时的默认行为。缩小到系统托盘后，后台进程监控与全局 HDR 切换热键将继续保持可用。
+          </p>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={async () => {
+                setShowCloseModal(false);
+                if (rememberCloseChoice) {
+                  setSettings((prev) => ({ ...prev, closeAction: 'tray', minimizeToTrayOnClose: true }));
+                }
+                await api.confirmClose('tray', rememberCloseChoice);
+              }}
+              className="cursor-pointer rounded-xl border border-amber-400 bg-amber-50/80 px-3.5 py-3 text-left transition hover:bg-amber-100/80"
+            >
+              <div className="text-xs font-bold text-amber-900">缩小到系统托盘</div>
+              <div className="mt-0.5 text-[11px] text-amber-800/80">推荐，后台保持自动化监控</div>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                setShowCloseModal(false);
+                if (rememberCloseChoice) {
+                  setSettings((prev) => ({ ...prev, closeAction: 'exit', minimizeToTrayOnClose: false }));
+                }
+                await api.confirmClose('exit', rememberCloseChoice);
+              }}
+              className="cursor-pointer rounded-xl border border-slate-200 bg-white/85 px-3.5 py-3 text-left transition hover:border-rose-300 hover:bg-rose-50/70"
+            >
+              <div className="text-xs font-bold text-slate-900">直接退出程序</div>
+              <div className="mt-0.5 text-[11px] text-slate-500">停止监控并完全关闭应用</div>
+            </button>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600 select-none">
+            <input
+              type="checkbox"
+              checked={rememberCloseChoice}
+              onChange={(e) => setRememberCloseChoice(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-amber-500"
+            />
+            记住我的选择（可在「设置 → 通用」中随时修改）
+          </label>
+        </div>
+      </Modal>
     </div>
   );
 }

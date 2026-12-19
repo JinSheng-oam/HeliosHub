@@ -23,6 +23,7 @@ import { api, isWailsRuntime } from '../api';
 import { Modal, Select, Toggle } from '../components/ui';
 
 interface Props {
+  currentVersion: string;
   displays: DisplayInfo[];
   platforms: PlatformStatus[];
   settings: AppSettings;
@@ -45,6 +46,7 @@ const subTabs: Array<{ id: SettingsTab; label: string }> = [
 ];
 
 export function SettingsPage({
+  currentVersion,
   displays,
   platforms,
   settings,
@@ -432,12 +434,24 @@ export function SettingsPage({
 
             <div className="flex items-center justify-between py-3">
               <div>
-                <div className="text-xs font-semibold text-slate-900">关闭时最小化到系统托盘</div>
-                <div className="text-[11px] text-slate-500">保持后台进程监控与全局热键持续可用。</div>
+                <div className="text-xs font-semibold text-slate-900">点击关闭按钮时</div>
+                <div className="text-[11px] text-slate-500">选择退出方式；缩小到托盘可保持后台监控与热键可用。</div>
               </div>
-              <Toggle
-                checked={settings.minimizeToTrayOnClose}
-                onChange={(v) => onSaveSettings({ ...settings, minimizeToTrayOnClose: v })}
+              <Select
+                align="right"
+                value={settings.closeAction || 'ask'}
+                onChange={(v) =>
+                  onSaveSettings({
+                    ...settings,
+                    closeAction: v as 'ask' | 'tray' | 'exit',
+                    minimizeToTrayOnClose: v === 'tray',
+                  })
+                }
+                options={[
+                  { value: 'ask', label: '每次询问' },
+                  { value: 'tray', label: '缩小到系统托盘' },
+                  { value: 'exit', label: '直接退出程序' },
+                ]}
               />
             </div>
 
@@ -604,7 +618,7 @@ export function SettingsPage({
           <div className="glass-card rounded-2xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">HeliosHub v1.2.0</h2>
+                <h2 className="text-base font-bold text-slate-900">HeliosHub v{currentVersion}</h2>
                 <p className="mt-1 text-xs text-slate-500">
                   轻量开源的 Windows HDR 与系统环境自动化游戏启动器（Wails v3 + Go + React）。
                 </p>

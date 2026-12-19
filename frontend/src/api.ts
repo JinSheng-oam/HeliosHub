@@ -52,6 +52,7 @@ export const api = {
     ) as unknown as Promise<Game>,
   deleteGame: (id: string) => HeliosService.DeleteGame(id),
   launchGame: (id: string) => HeliosService.LaunchGame(id),
+  restoreSystemState: () => HeliosService.RestoreSystemState(),
   listPlatforms: () => HeliosService.ListPlatforms() as unknown as Promise<PlatformStatus[]>,
 
   listPresets: () => HeliosService.ListPresets() as unknown as Promise<Preset[]>,
@@ -85,6 +86,7 @@ export const api = {
       info as unknown as Parameters<typeof HeliosService.DownloadUpdate>[0],
     ) as unknown as Promise<string>,
   installUpdateAndRestart: (filePath: string) => HeliosService.InstallUpdateAndRestart(filePath),
+  confirmClose: (action: 'tray' | 'exit', remember: boolean) => HeliosService.ConfirmClose(action, remember),
   openURL: (url: string) => HeliosService.OpenURL(url),
 
   onEvent: (name: string, cb: (data: unknown) => void): (() => void) => {

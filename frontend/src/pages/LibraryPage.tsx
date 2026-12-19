@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { FolderOpen, Pencil, Play, Plus, Sparkles, Star, Trash2 } from 'lucide-react';
-import type { AddGameRequest, DisplayInfo, Game, Preset } from '../types';
+import type { AddGameRequest, DisplayInfo, Game, Preset, UpdateGameRequest } from '../types';
 import { formatPowerPlan, formatRelativeTime } from '../api';
 import { CoverArt, Modal, Select, Toggle } from '../components/ui';
 
@@ -15,18 +15,7 @@ interface Props {
   onAddGame: (req: AddGameRequest) => Promise<void>;
   onBrowseExe: () => Promise<string>;
   onBrowseImage: () => Promise<string>;
-  onUpdateGame: (patch: {
-    id: string;
-    title?: string;
-    launchArgs?: string;
-    hdrSupport?: string;
-    coverUrl?: string;
-    isFavorite?: boolean;
-    autoHdrEnabled?: boolean;
-    targetRefresh?: number;
-    targetPower?: string;
-    presetId?: string;
-  }) => Promise<void>;
+  onUpdateGame: (patch: UpdateGameRequest) => Promise<void>;
   onDeleteGame: (id: string) => Promise<void>;
 }
 
@@ -50,7 +39,9 @@ export function LibraryPage({
   const [editArgs, setEditArgs] = useState('');
   const [editHDR, setEditHDR] = useState('Auto HDR');
   const [editCover, setEditCover] = useState('');
+  const [editProcess, setEditProcess] = useState('');
   const [editPreset, setEditPreset] = useState('');
+  const [editAutoHDR, setEditAutoHDR] = useState<'default' | 'on' | 'off'>('default');
   const [form, setForm] = useState<AddGameRequest>({
     title: '',
     executable: '',
@@ -134,7 +125,15 @@ export function LibraryPage({
     setEditArgs(game.launchArgs || '');
     setEditHDR(game.hdrSupport || 'Auto HDR');
     setEditCover(game.coverUrl || '');
+    setEditProcess(game.processName || '');
     setEditPreset(game.presetId || '');
+    if (game.autoHdrEnabled === true) {
+      setEditAutoHDR('on');
+    } else if (game.autoHdrEnabled === false) {
+      setEditAutoHDR('off');
+    } else {
+      setEditAutoHDR('default');
+    }
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
@@ -146,7 +145,11 @@ export function LibraryPage({
       launchArgs: editArgs,
       hdrSupport: editHDR,
       coverUrl: editCover,
+      processName: editProcess,
       presetId: editPreset,
+      ...(editAutoHDR === 'default'
+        ? { clearAutoHdr: true }
+        : { autoHdrEnabled: editAutoHDR === 'on' }),
     });
     setEditing(null);
   }
@@ -234,14 +237,20 @@ export function LibraryPage({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-semibold text-white">Auto HDR</div>
-                    <div className="text-[11px] text-slate-300">{effectiveAutoHDR ? '已开启' : '已关闭'}</div>
+                    <div className="text-xs font-semibold text-white">启动时开启 HDR</div>
+                    <div className="text-[11px] text-slate-300">
+                      {featured.autoHdrEnabled === false
+                        ? '启动自动关，退出恢复'
+                        : effectiveAutoHDR
+                          ? '启动自动开，退出恢复'
+                          : '跟随默认设置'}
+                    </div>
                   </div>
                   <Toggle
                     size="sm"
                     checked={effectiveAutoHDR}
                     onChange={(v) => onUpdateGame({ id: featured.id, autoHdrEnabled: v })}
-                    label="切换 Auto HDR"
+                    label="切换此游戏启动时 HDR"
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -467,9 +476,9 @@ export function LibraryPage({
                 value={form.hdrSupport}
                 onChange={(v) => setForm({ ...form, hdrSupport: v })}
                 options={[
-                  { value: 'HDR', label: 'HDR' },
-                  { value: 'Auto HDR', label: 'Auto HDR' },
-                  { value: 'SDR', label: 'SDR' },
+                  { value: 'HDR', label: 'HDR', description: '仅开启系统 HDR，适合原生 HDR 游戏' },
+                  { value: 'Auto HDR', label: 'Auto HDR', description: '同步开启 Windows 自动 HDR，适合 SDR 游戏' },
+                  { value: 'SDR', label: 'SDR', description: '关闭该游戏的 Auto HDR' },
                 ]}
               />
             </div>
@@ -543,24 +552,36 @@ export function LibraryPage({
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {[
-                { label: '鸣潮·流畅', arg: '-krqlv=sd' },
-                { label: '鸣潮·高清', arg: '-krqlv=hd' },
-                { label: '鸣潮·极致', arg: '-krqlv=uhd' },
-                { label: '跳过片头', arg: '-SkipSplash' },
-              ].map((item) => (
-                <button
-                  key={item.arg}
-                  type="button"
-                  onClick={() => {
-                    if (editArgs.includes(item.arg)) return;
-                    setEditArgs((prev) => (prev.trim() ? `${prev.trim()} ${item.arg}` : item.arg));
-                  }}
-                  className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-amber-300 hover:text-amber-700"
-                >
-                  + {item.label} ({item.arg})
-                </button>
-              ))}
+              {(() => {
+                const isWuWa = Boolean(
+                  editing &&
+                    (editing.title.includes('鸣潮') ||
+                      editing.title.toLowerCase().includes('wuthering') ||
+                      editing.platform.toLowerCase() === 'kuro' ||
+                      editing.executable.toLowerCase().includes('client-win64-shipping')),
+                );
+                const chips = isWuWa
+                  ? [
+                      { label: '鸣潮·流畅', arg: '-krqlv=sd' },
+                      { label: '鸣潮·高清', arg: '-krqlv=hd' },
+                      { label: '鸣潮·极致', arg: '-krqlv=uhd' },
+                      { label: '跳过片头', arg: '-SkipSplash' },
+                    ]
+                  : [{ label: '跳过片头', arg: '-SkipSplash' }];
+                return chips.map((item) => (
+                  <button
+                    key={item.arg}
+                    type="button"
+                    onClick={() => {
+                      if (editArgs.includes(item.arg)) return;
+                      setEditArgs((prev) => (prev.trim() ? `${prev.trim()} ${item.arg}` : item.arg));
+                    }}
+                    className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-amber-300 hover:text-amber-700"
+                  >
+                    + {item.label} ({item.arg})
+                  </button>
+                ));
+              })()}
             </div>
           </div>
 
@@ -588,6 +609,49 @@ export function LibraryPage({
             </div>
           </div>
 
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">监控进程名（可选，留空自动识别）</label>
+            <input
+              type="text"
+              value={editProcess}
+              onChange={(e) => setEditProcess(e.target.value)}
+              placeholder="例如：Client-Win64-Shipping.exe"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-amber-400"
+            />
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5">
+            <div className="text-xs font-semibold text-slate-800">启动此游戏时的系统 HDR 行为</div>
+            <div className="mt-0.5 text-[11px] text-slate-500">
+              独立于全局开关；游戏退出后会自动恢复启动前的 HDR 状态。
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
+              {([
+                { id: 'default', label: '跟随默认' },
+                { id: 'on', label: '启动时开启' },
+                { id: 'off', label: '启动时关闭' },
+              ] as const).map((opt) => {
+                const active = editAutoHDR === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setEditAutoHDR(opt.id)}
+                    className={`cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                      active
+                        ? opt.id === 'off'
+                          ? 'border-sky-400 bg-sky-50 font-semibold text-sky-800'
+                          : 'border-amber-400 bg-amber-50 font-semibold text-amber-800'
+                        : 'border-slate-200/90 bg-white text-slate-600 hover:border-amber-300/70'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">HDR 模式</label>
@@ -596,9 +660,9 @@ export function LibraryPage({
                 value={editHDR}
                 onChange={(v) => setEditHDR(v)}
                 options={[
-                  { value: 'HDR', label: 'HDR' },
-                  { value: 'Auto HDR', label: 'Auto HDR' },
-                  { value: 'SDR', label: 'SDR' },
+                  { value: 'HDR', label: 'HDR', description: '仅开启系统 HDR，适合原生 HDR 游戏' },
+                  { value: 'Auto HDR', label: 'Auto HDR', description: '同步开启 Windows 自动 HDR，适合 SDR 游戏' },
+                  { value: 'SDR', label: 'SDR', description: '关闭该游戏的 Auto HDR' },
                 ]}
               />
             </div>

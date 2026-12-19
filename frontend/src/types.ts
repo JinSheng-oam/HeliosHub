@@ -120,6 +120,7 @@ export interface AppSettings {
   exitRestoreDelaySec: number;
   startWithWindows: boolean;
   minimizeToTrayOnClose: boolean;
+  closeAction: 'ask' | 'tray' | 'exit';
   showDesktopNotifications: boolean;
   globalHotkeyHdr: string;
   appTheme: string;
@@ -134,6 +135,7 @@ export interface AppSettings {
 }
 
 export interface AppStatus {
+  currentVersion?: string;
   connected: boolean;
   gamesReady: number;
   windowsHdrState: string;
@@ -190,9 +192,11 @@ export interface UpdateGameRequest {
   launchArgs?: string;
   hdrSupport?: string;
   coverUrl?: string;
+  processName?: string;
   isFavorite?: boolean;
   presetId?: string;
   autoHdrEnabled?: boolean;
+  clearAutoHdr?: boolean;
   targetRefresh?: number;
   targetPower?: string;
 }

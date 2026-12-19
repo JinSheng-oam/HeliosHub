@@ -82,6 +82,7 @@ export function Modal({
 export interface SelectOption<T extends string | number = string> {
   value: T;
   label: string;
+  description?: string;
 }
 
 interface SelectProps<T extends string | number = string> {
@@ -104,6 +105,7 @@ export function Select<T extends string | number = string>({
   align = 'left',
 }: SelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const selected = options.find((opt) => opt.value === value);
@@ -135,7 +137,14 @@ export function Select<T extends string | number = string>({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && rootRef.current) {
+            const rect = rootRef.current.getBoundingClientRect();
+            const estimatedHeight = Math.min(240, options.length * 52 + 16);
+            setOpenUp(rect.bottom + estimatedHeight > window.innerHeight - 16 && rect.top > estimatedHeight);
+          }
+          setOpen((v) => !v);
+        }}
         className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border bg-white/90 px-3 py-2 text-left text-xs font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-md transition focus:outline-none ${
           open
             ? 'border-amber-400 bg-white ring-2 ring-amber-400/20'
@@ -155,9 +164,9 @@ export function Select<T extends string | number = string>({
       {open && (
         <div
           role="listbox"
-          className={`absolute z-40 mt-1.5 max-h-60 min-w-full overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-[0_12px_32px_rgba(15,23,42,0.12)] backdrop-blur-xl ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
+          className={`absolute z-50 max-h-60 min-w-full w-max max-w-[270px] overflow-y-auto rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-[0_12px_32px_rgba(15,23,42,0.14)] backdrop-blur-xl ${
+            openUp ? 'bottom-full mb-1.5' : 'mt-1.5'
+          } ${align === 'right' ? 'right-0' : 'left-0'}`}
         >
           {options.length === 0 ? (
             <div className="px-3 py-2 text-xs text-slate-400">{placeholder}</div>
@@ -180,7 +189,18 @@ export function Select<T extends string | number = string>({
                       : 'font-medium text-slate-700 hover:bg-slate-100/90 hover:text-slate-900'
                   }`}
                 >
-                  <span className="truncate">{opt.label}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{opt.label}</div>
+                    {opt.description && (
+                      <div
+                        className={`mt-0.5 text-[10px] leading-snug font-normal ${
+                          active ? 'text-amber-700/80' : 'text-slate-400'
+                        }`}
+                      >
+                        {opt.description}
+                      </div>
+                    )}
+                  </div>
                   {active && <Check className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
                 </button>
               );
