@@ -1,0 +1,46 @@
+# Go / Wails v3
+bin/
+build/bin/
+build/windows/installer/*.exe
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+go.work
+go.work.sum
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/bindings/
+.pnpm-store/
+*.tsbuildinfo
+
+# Local data / DB / Logs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+logs/
+tmp/
+
+# Secrets & local overrides
+.env
+.env.*
+!.env.example
+*.local.md
+*.local.json
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
