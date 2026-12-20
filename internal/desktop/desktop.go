@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// Bump version to 1.2.5
-	CurrentVersion = "1.2.5"
+	// Bump version to 1.2.6
+	CurrentVersion = "1.2.6"
 	RepoOwner      = "JinSheng-oam"
 	RepoName       = "HeliosHub"
 	runRegPath     = `Software\Microsoft\Windows\CurrentVersion\Run`

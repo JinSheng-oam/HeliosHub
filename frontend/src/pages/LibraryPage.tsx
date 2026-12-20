@@ -385,28 +385,19 @@ export function LibraryPage({
                     </span>
                   </div>
 
-                  {/* Hover actions */}
-                  <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex items-center justify-between gap-1 opacity-0 transition group-hover:pointer-events-auto group-hover:opacity-100">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onLaunch(game.id);
-                      }}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-500 px-2 py-1.5 text-[11px] font-semibold text-white shadow hover:bg-amber-400"
-                    >
-                      <Play className="h-3 w-3 fill-current" />
-                      启动
-                    </button>
-                    <div className="flex items-center gap-1">
+                  {/* Hover scrim & actions */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-slate-950/80 via-slate-950/35 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100" />
+                  <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex flex-col gap-1.5 opacity-0 transition duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+                    <div className="grid grid-cols-4 gap-1">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           openEdit(game);
                         }}
-                        className="cursor-pointer rounded-lg bg-slate-900/80 p-1.5 text-white backdrop-blur-sm hover:bg-amber-500"
+                        className="flex h-7 cursor-pointer items-center justify-center rounded-lg bg-slate-900/75 text-white/90 backdrop-blur-md transition hover:bg-amber-500 hover:text-white"
                         title="编辑启动参数与信息"
+                        aria-label="编辑启动参数与信息"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -416,8 +407,9 @@ export function LibraryPage({
                           e.stopPropagation();
                           void onCreateShortcut(game.id);
                         }}
-                        className="cursor-pointer rounded-lg bg-slate-900/80 p-1.5 text-white backdrop-blur-sm hover:bg-amber-500"
+                        className="flex h-7 cursor-pointer items-center justify-center rounded-lg bg-slate-900/75 text-white/90 backdrop-blur-md transition hover:bg-amber-500 hover:text-white"
                         title="创建桌面快捷方式（通过 HeliosHub 启动）"
+                        aria-label="创建桌面快捷方式"
                       >
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </button>
@@ -427,8 +419,9 @@ export function LibraryPage({
                           e.stopPropagation();
                           onUpdateGame({ id: game.id, isFavorite: !game.isFavorite });
                         }}
-                        className="cursor-pointer rounded-lg bg-slate-900/80 p-1.5 text-white backdrop-blur-sm hover:bg-slate-900"
+                        className="flex h-7 cursor-pointer items-center justify-center rounded-lg bg-slate-900/75 text-white/90 backdrop-blur-md transition hover:bg-slate-900 hover:text-white"
                         title="切换收藏"
+                        aria-label="切换收藏"
                       >
                         <Star className={`h-3.5 w-3.5 ${game.isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
                       </button>
@@ -438,12 +431,24 @@ export function LibraryPage({
                           e.stopPropagation();
                           void onDeleteGame(game.id);
                         }}
-                        className="cursor-pointer rounded-lg bg-slate-900/80 p-1.5 text-white backdrop-blur-sm hover:bg-rose-600"
+                        className="flex h-7 cursor-pointer items-center justify-center rounded-lg bg-slate-900/75 text-white/90 backdrop-blur-md transition hover:bg-rose-600 hover:text-white"
                         title="从游戏库移除"
+                        aria-label="从游戏库移除"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onLaunch(game.id);
+                      }}
+                      className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3 text-xs font-semibold text-white shadow-md transition hover:bg-amber-400"
+                    >
+                      <Play className="h-3 w-3 shrink-0 fill-current" />
+                      启动
+                    </button>
                   </div>
                 </div>
                 <div className="px-1.5 pt-2 pb-1">
